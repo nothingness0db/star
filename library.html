@@ -162,7 +162,8 @@
   </dialog>
 
   <dialog id="settingsDialog" class="dialog settings-dialog" aria-labelledby="settingsTitle">
-    <h2 id="settingsTitle">设置</h2>
+    <h2 id="settingsTitle" class="settings-title">设置</h2>
+    <div class="settings-body">
     <section class="setting-block">
       <h3>外观</h3>
       <label class="field-row">主题
@@ -250,7 +251,8 @@
         <button id="settingsClearBtn" class="btn danger" type="button">清空</button>
       </div>
     </section>
-    <div class="dialog-actions">
+    </div>
+    <div class="dialog-actions settings-footer">
       <button id="settingsWelcome" class="btn" type="button">查看引导</button>
       <button id="settingsClose" class="btn" type="button">关闭</button>
     </div>
