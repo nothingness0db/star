@@ -102,7 +102,7 @@ function memeErrorMessage(error) {
   const message = String((error && error.message) || error || "");
   if (/限流|429|567/.test(message)) return "梗库接口被临时限流，请过几分钟再试";
   if (/HTTP/.test(message)) return message;
-  if (/无法解析|格式异常|页数异常/.test(message)) return message;
+  if (/无法解析|格式异常|页数异常|增量异常|全量重建/.test(message)) return message;
   return "网络错误，无法下载梗库";
 }
 
@@ -128,8 +128,10 @@ async function backfillMemes() {
   }
 }
 
-function refreshMemes() {
+function refreshMemes(options) {
+  const full = Boolean(options && options.full);
   const pending = MemeLib.refresh({
+    full: full,
     onProgress: function (progress) {
       broadcast({
         type: "meme-refresh-progress",
@@ -137,13 +139,23 @@ function refreshMemes() {
         page: progress.page,
         pages: progress.pages,
         done: progress.done,
-        total: progress.total
+        total: progress.total,
+        added: progress.added,
+        full: progress.full
       });
     }
   });
-  pending.then(function (cache) {
-    broadcast({ type: "meme-refresh-done", ok: true, count: cache.count, fetchedAt: cache.fetchedAt });
-    backfillMemes();
+  pending.then(function (result) {
+    broadcast({
+      type: "meme-refresh-done",
+      ok: true,
+      count: result.count,
+      added: result.added,
+      fetchedAt: result.fetchedAt,
+      checkedAt: result.checkedAt,
+      full: result.full
+    });
+    if (result.added > 0) backfillMemes();
   }).catch(function (error) {
     console.error("[句子库] 更新梗库失败", error);
     broadcast({ type: "meme-refresh-done", ok: false, error: memeErrorMessage(error) });
@@ -192,7 +204,7 @@ async function saveEntry(input) {
     meme: meme || undefined
   });
 
-  // 还没有梗库时，且用户未关闭自动更新，才在后台拉一份。
+  // 还没有梗库时，且用户未关闭自动更新，才在后台拉一份；已有缓存只做增量检查。
   getSettings().then(function (settings) {
     if (!settings.autoUpdateMemes) return;
     MemeLib.getCache().then(function (cache) {
@@ -239,6 +251,7 @@ async function getMemeInfo() {
     ok: true,
     count: cache && Number.isFinite(cache.count) ? cache.count : items.length,
     fetchedAt: (cache && cache.fetchedAt) || 0,
+    checkedAt: (cache && (cache.checkedAt || cache.fetchedAt)) || 0,
     refreshing: MemeLib.isRefreshing(),
     stale: !cache || !items.length || MemeLib.isStale(cache)
   };
@@ -327,8 +340,15 @@ browser.runtime.onMessage.addListener(function (message, sender) {
   }
 
   if (message.type === "refreshMemes") {
-    return refreshMemes().then(function (cache) {
-      return { ok: true, count: cache.count, fetchedAt: cache.fetchedAt };
+    return refreshMemes({ full: message.full === true }).then(function (result) {
+      return {
+        ok: true,
+        count: result.count,
+        added: result.added,
+        fetchedAt: result.fetchedAt,
+        checkedAt: result.checkedAt,
+        full: result.full
+      };
     }).catch(function (error) {
       return { ok: false, error: memeErrorMessage(error) };
     });

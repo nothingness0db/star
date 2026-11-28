@@ -181,10 +181,14 @@
       <p>快捷键无选中时仍会显示「先选中文字」的页面提示。</p>
     </section>
     <section class="setting-block">
-      <h3>梗库自动更新</h3>
-      <label class="check-row"><input id="autoUpdate" type="checkbox"> 缓存超过 7 天时自动拉取</label>
+      <h3>梗库自动检查</h3>
+      <label class="check-row"><input id="autoUpdate" type="checkbox"> 自动增量检查（缓存超过 7 天时）</label>
       <p id="memeCacheSize" class="setting-status">缓存大小：计算中…</p>
-      <p>关闭后仅在点「更新梗库」时发起网络请求。</p>
+      <p>默认只检查新增梗；已是最新时通常只需 1 个请求，不会重新下载全部梗。关闭后仅在点「更新梗库」时发起网络请求。</p>
+      <div class="dialog-actions setting-actions">
+        <button id="rebuildMemesBtn" class="btn" type="button">全量重建梗库</button>
+      </div>
+      <p>全量重建会从第 1 页重新拉取；仅在增量异常提示时手动使用，默认不会自动全量。</p>
     </section>
     <section class="setting-block">
       <h3>站内增强（6657）</h3>
