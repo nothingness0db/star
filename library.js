@@ -25,6 +25,7 @@
   const memeBarEl = document.querySelector(".meme-bar");
   const onlyMemesBtn = document.getElementById("onlyMemesBtn");
   const refreshMemesBtn = document.getElementById("refreshMemesBtn");
+  const rebuildMemesBtn = document.getElementById("rebuildMemesBtn");
   const settingsBtn = document.getElementById("settingsBtn");
   const settingsDialog = document.getElementById("settingsDialog");
   const settingsClose = document.getElementById("settingsClose");
@@ -560,9 +561,17 @@
     let text;
     const busy = memeState.refreshing || Boolean(memeProgress);
     if (memeProgress) {
-      text = "梗库下载中… 已拉 " + (memeProgress.pages || 0) + " 页";
+      if (memeProgress.full) {
+        text = "梗库全量重建中… 已拉 " + (memeProgress.pages || 0) + " 页";
+      } else if (memeProgress.phase === "retry") {
+        text = "梗库检查失败，正在重试…";
+      } else if (memeProgress.phase === "checking") {
+        text = "正在检查梗库…";
+      } else {
+        text = "检查第 " + (memeProgress.pages || 1) + " 页，新增 " + (memeProgress.added || 0) + " 条";
+      }
     } else if (memeState.refreshing) {
-      text = "梗库更新中…";
+      text = "正在检查梗库…";
     } else if (memeState.count > 0) {
       text = "梗库 " + memeState.count.toLocaleString("zh-CN") + " 条 · " +
         (MemeLib.ageText(memeState.fetchedAt) || "已缓存");
@@ -576,7 +585,7 @@
     memeBarEl.classList.toggle("busy", busy);
     refreshMemesBtn.disabled = busy;
     refreshMemesBtn.textContent = busy ? "更新中…" : (memeState.count > 0 ? "更新梗库" : "下载梗库");
-    refreshMemesBtn.title = "梗库约 2.5 万条，下载后会缓存在本地";
+    refreshMemesBtn.title = "只检查新增梗，已是最新时通常只需 1 个请求";
   }
 
   async function refreshMemeInfo() {
@@ -594,18 +603,18 @@
     renderMemeBar();
   }
 
-  async function startMemeRefresh() {
+  async function startMemeRefresh(full) {
     if (memeState.refreshing || memeProgress) return;
     memeError = "";
     memeDoneSeen = false;
     memeState.refreshing = true;
-    memeProgress = { pages: 0 };
+    memeProgress = { pages: 0, added: 0, phase: "checking", full: Boolean(full) };
     renderMemeBar();
     try {
-      const result = await browser.runtime.sendMessage({ type: "refreshMemes" });
+      const result = await browser.runtime.sendMessage({ type: "refreshMemes", full: Boolean(full) });
       if (result && result.ok) {
         memeState.count = result.count || memeState.count;
-        memeState.fetchedAt = result.fetchedAt || memeState.fetchedAt;
+        memeState.fetchedAt = result.checkedAt || result.fetchedAt || memeState.fetchedAt;
         memeState.stale = false;
       } else {
         memeError = (result && result.error) || "更新失败";
@@ -657,8 +666,15 @@
   });
 
   refreshMemesBtn.addEventListener("click", function () {
-    startMemeRefresh();
+    startMemeRefresh(false);
   });
+
+  if (rebuildMemesBtn) {
+    rebuildMemesBtn.addEventListener("click", function () {
+      if (!window.confirm("全量重建会重新拉取全部梗库，通常只在增量异常时使用。确定继续？")) return;
+      startMemeRefresh(true);
+    });
+  }
 
   if (browser.runtime && browser.runtime.onMessage) {
     browser.runtime.onMessage.addListener(function (message) {
@@ -668,10 +684,16 @@
         return;
       }
       if (message.type === "meme-refresh-progress") {
-        if (message.phase === "fetching" || message.phase === "retry") {
+        if (message.phase === "fetching" || message.phase === "retry" ||
+            message.phase === "checking" || message.phase === "incremental") {
           memeError = "";
           memeState.refreshing = true;
-          memeProgress = { pages: message.pages || message.page || 0 };
+          memeProgress = {
+            pages: message.pages || message.page || 0,
+            added: message.added || 0,
+            phase: message.phase,
+            full: Boolean(message.full)
+          };
           renderMemeBar();
         }
         return;
@@ -681,11 +703,18 @@
         memeProgress = null;
         memeState.refreshing = false;
         if (message.ok) {
+          const added = Number(message.added) || 0;
           memeState.count = message.count || 0;
-          memeState.fetchedAt = message.fetchedAt || Date.now();
+          memeState.fetchedAt = message.checkedAt || message.fetchedAt || Date.now();
           memeState.stale = false;
           memeError = "";
-          showToast("梗库已更新：" + memeState.count.toLocaleString("zh-CN") + " 条");
+          if (message.full) {
+            showToast("梗库已全量重建：" + memeState.count.toLocaleString("zh-CN") + " 条");
+          } else if (added > 0) {
+            showToast("梗库已更新：新增 " + added + " 条，共 " + memeState.count.toLocaleString("zh-CN") + " 条");
+          } else {
+            showToast("梗库已是最新（共 " + memeState.count.toLocaleString("zh-CN") + " 条）");
+          }
         } else {
           memeError = message.error || "更新失败";
           showToast(memeError);
@@ -729,7 +758,9 @@
       const raw = await browser.storage.local.get("memes");
       bytes = raw && raw.memes ? new TextEncoder().encode(JSON.stringify(raw.memes)).length : 0;
     } catch (error) { /* 忽略 */ }
-    memeCacheSize.textContent = "缓存大小：约 " + (bytes / 1024).toFixed(0) + " KB（梗 " + (info ? info.count : 0) + " 条）";
+    const checkedAt = info && (info.checkedAt || info.fetchedAt);
+    memeCacheSize.textContent = "缓存大小：约 " + (bytes / 1024).toFixed(0) + " KB（梗 " + (info ? info.count : 0) + " 条" +
+      (checkedAt ? " · " + MemeLib.ageText(checkedAt) : "") + "）";
     await refreshGistUI();
     await refreshWebdavUI();
     renderUpdateInfo();
