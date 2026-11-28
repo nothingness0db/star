@@ -420,12 +420,40 @@ html[data-theme="dark"] .brand-mark .mark-dark {
   font-size: 11px;
 }
 
-.settings-dialog {
+.dialog.settings-dialog {
   width: min(520px, calc(100vw - 36px));
   max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px);
+  padding: 0;
+  overflow: hidden;
+}
+
+.dialog.settings-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.dialog.settings-dialog .settings-title {
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 18px 24px 12px;
+  background: var(--surface);
+}
+
+.settings-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 2px 24px 0;
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
+}
+
+.settings-footer {
+  flex: 0 0 auto;
+  padding: 12px 24px 18px;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
 }
 
 .setting-block {
@@ -456,6 +484,9 @@ html[data-theme="dark"] .brand-mark .mark-dark {
 
 .setting-actions {
   justify-content: flex-start;
+  flex-wrap: wrap;
+  row-gap: 8px;
+  align-items: center;
 }
 
 .list {

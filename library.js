@@ -823,7 +823,7 @@
   }
 
   function renderUpdateInfo() {
-    updateStatus.textContent = "当前版本：" + currentVersion() + "；更新由 Firefox 在 about:addons 中检查";
+    updateStatus.textContent = "当前版本：" + currentVersion() + "；更新由 Firefox 在 about:addons 中检查更新。";
   }
 
 
